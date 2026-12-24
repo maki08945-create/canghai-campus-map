@@ -11,7 +11,7 @@ const tools={move:['移动','#c5e3d2','拖动地图，双指或滚轮缩放'],un
 let x=288,y=232,z=4,t='move',alpha=.6,ops=[],redo=[],stroke=null,ptr=new Map(),pinch=null,w,h;
 try{ops=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
 function select(k){t=k;for(let b of $('nav').children)b.className=b.dataset.k===k?'on':'';$('#tip').textContent=tools[k][2];draw()}
-for(let [k,[name,col]] of Object.entries(tools)){let b=document.createElement('button');b.dataset.k=k;b.innerHTML='<i style="--c:'+col+'"></i>'+name;b.onclick=()=>select(k);$('nav').append(b)}
+for(let [k,[name,col]] of Object.entries(tools)){let b=document.createElement('button');b.dataset.k=k;b.innerHTML='<i style="--c:'+col+'"></i>'+name;b.style.touchAction="manipulation";b.onpointerdown=e=>{if(e.isPrimary)select(k)};b.onclick=()=>select(k);$('nav').append(b)}
 for(let [id,n] of places)$('#place').add(new Option(n,id));$('#place').value=11
 const target=()=>places.find(p=>p[0]==+$('#place').value);
 function focus(){[, ,x,y]=target();z=Math.min(7,w/111,h/106);draw()}
