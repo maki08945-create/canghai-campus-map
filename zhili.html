@@ -1,0 +1,144 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沧海游记 · 致理楼 L3</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5ec;color:#173f43;max-width:1120px;margin:auto;padding:3vw;font:15px/1.7 system-ui}header,nav,section{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}header{border-bottom:2px solid;padding-bottom:12px;letter-spacing:2px}main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px}h1{font-size:24px;margin:18px 0}button{font:inherit;background:#fffef7;color:inherit;border:1px solid #abbcb1;border-radius:7px;padding:6px 12px;cursor:pointer}button.active{background:#185759;color:white}canvas{width:100%;display:block;touch-action:none;cursor:grab;border-radius:10px;background:#dfedec}aside{background:#fffdf6;border:1px solid #d6dace;border-radius:10px;padding:20px}small,footer{color:#526968;font-size:13px}section,footer{margin-top:14px}a{color:#11656a}p{margin:5px 0 16px}strong{color:#996038}input{accent-color:#176060;width:100%}@media(max-width:800px){main{grid-template-columns:1fr;gap:10px}nav{margin-bottom:12px}button{padding:6px 8px}h1{margin-bottom:0}}
+</style>
+<header><b>沧海游记　/　建筑核对</b><small>沧海校区　·　L3</small></header>
+<nav><h1>致理楼与二层演播厅</h1><div id="views"><button>左前方</button> <button>正立面</button> <button>右前方</button> <button>俯看</button></div></nav>
+<main><div><canvas width="1280" height="960" aria-label="致理楼草坪侧局部简模"></canvas>
+<section><small>拖动旋转视角</small><div id="mode"><button class="active">简模</button> <button>像素预览 · 320 × 240</button></div></section></div>
+<aside><b>草坪侧 · 由下往上看</b>
+<p>一层柱廊托起白色平台。沿室外宽梯向右上行，到达二层。</p>
+<p><strong>STUDIO</strong> 字样位于二层平台内侧，上方是向前挑出的灰色外墙。白框蓝玻璃高楼位于后方偏右。</p>
+<label>左右旋转<input id="yaw" type="range" min="-72" max="72"></label><label>俯视角度<input id="pitch" type="range" min="0" max="80"></label>
+<small>仅复原照片可见的局部。正面比例参考设计院照片，进深按斜拍估计，窗格、柱距、台阶和绿化均为示意。未核实背面、内部连接及实际尺寸，侧翼仅示出画面内部分。</small></aside></main>
+<footer>依据你的草坪侧近景和远景、<a href="https://www.suiadr.com/u_file/fileUpload/2021-05/10/2021051064218.jpg">深圳大学建筑设计院正面照片</a> 与 <a href="https://ceie.szu.edu.cn/info/1143/2265.htm">深大电子与信息工程学院场地记录</a>。模型坐标沿用参考画面比例，非测绘数据。</footer>
+<script>
+const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d'),faces=[]
+const pixelFaces=[]
+const white=0xf9f8ef,grey=0x89949e,steel=0x465864,glass=0x537997,shade=0x263843
+// Front elevation uses the institute photo in 825 x 550 coordinates. Depth increases toward the lawn.
+function box(x,y,z,w,d,h,c){
+ const v=Array.from({length:8},(_,i)=>[x+(i&1?w:0),y+(i&2?d:0),z+(i&4?h:0)])
+ for(const [idx,k] of [['2367',.96],['0145',.76],['0246',.72],['1357',.85],['4567',1.09],['0123',.55]])
+ faces.push([Array.from(idx,i=>v[i]),[16,8,0].map(b=>Math.min(255,Math.round((c>>b&255)*k)))])
+}
+function grid(x,y,z,w,h,n,m,c=glass,bar=steel,t=1){
+ const first=faces.length
+ box(x,y,z,w,2,h,c)
+ for(let i=0;i<=n;i++)box(x+i*w/n-t/2,y+2,z,t,1,h,bar)
+ for(let i=0;i<=m;i++)box(x,y+2,z+i*h/m-t/2,w,1,t,bar)
+ if(n>10){
+  const end=faces.length
+  faces.slice(first+6,end).forEach(f=>f.detail=true)
+  for(let i=0;i<=8;i++)box(x+i*w/8-1.5,y+2,z,3,1,h,bar)
+  for(let i=0;i<=5;i++)box(x,y+2,z+i*h/5-1.5,w,1,3,bar)
+  pixelFaces.push(...faces.splice(end))
+ }
+}
+box(-5,-150,-6,835,470,6,0xded9c9)
+for(const y of [174,252]){
+ box(370,y,0,446,52,2,0x9eaf78)
+ box(370,y,0,446,8,9,0x668158)
+}
+for(const x of [380,665])box(x,236,0,139,12,10,0x69777e)
+// Left edge is cropped by both photographs.
+box(0,-93,0,195,106,225,white)
+for(let z=86;z<225;z+=48){
+ grid(0,13,z,192,29,8,2,0x39576c,shade,2)
+ box(0,16,z+29,195,6,5,white)
+ for(let x=0;x<195;x+=85)box(x,16,z,5,6,29,white)
+}
+box(0,-95,225,211,118,278,0xe5e6df)
+for(let z=229;z<480;z+=40){
+ for(let x=7;x<207;x+=41)box(x,0,z+7,21,24,23,steel)
+ box(0,24,z,211,6,6,white)
+ box(0,24,z+13,211,5,2,white)
+}
+for(let x=0;x<=210;x+=41)box(x,23,225,5,7,278,white)
+// Recessed tall facade and projecting white frame.
+box(436,-118,0,135,78,277,0xf1f2eb)
+for(let z=95;z<270;z+=25)for(const [x,w] of [[453,6],[466,14],[495,7],[537,7],[551,6]])box(x,-40,z,w,2,9,steel)
+grid(513,-40,70,43,47,6,4)
+box(426,-125,267,159,125,10,white)
+box(436,-119,277,135,86,122,white)
+grid(483,-33,277,87,118,15,16,0x486e91,0x293e59)
+for(const x of [426,577])box(x,-125,277,8,125,157,white)
+for(const [z,h] of [[298,10],[398,12],[430,4]])box(426,-125,z,159,125,h,white)
+for(const x of [498,557])box(x,-5,410,4,5,20,white)
+// Glazed wing beyond the stairs
+for(let x=585;x<825;x+=43)box(x,-10,83,8,10,34,steel)
+box(570,-80,115,255,90,66,white)
+grid(648,10,116,177,64,29,9)
+// Shared deck, open at ground level
+for(let x=58;x<800;x+=56)box(x,61,0,8,9,69,steel)
+box(0,-40,67,825,134,16,white)
+box(0,90,67,493,4,24,white)
+box(555,90,67,270,4,15,white)
+// Low mass on deck. The sign is recessed below the grey overhang.
+box(285,-22,83,207,78,34,shade)
+box(284,-28,117,223,103,93,grey)
+for(let x=320;x<506;x+=37)box(x,75,117,.85,.5,93,0x75828c)
+for(let z=138;z<210;z+=23)box(284,75,z,223,.5,.8,0x75828c)
+box(285,55,83,207,1,34,0x243138)
+const letters=['11111100001000011111000010000111111','11111001000010000100001000010000100','10001100011000110001100011000101110','11110100011000110001100011000111110','11111001000010000100001000010011111','01110100011000110001100011000101110']
+letters.forEach((l,i)=>[...l].forEach((p,j)=>{if(p==='1')box(286+i*34+j%5*5.8,56,86+(6-Math.floor(j/5))*4.25,5.85,4,4.3,0x8a9991)}))
+// Stair rises along facade and ends flush with deck
+box(493,94,74,62,72,9,white)
+for(let i=0;i<32;i++){
+ const x=213+i*8.75,z=(i+1)*83/32
+ box(x,94,Math.max(0,z-12),8.76,70,Math.min(z,12),0x886f63)
+ for(const y of [94,161])box(x,y,Math.max(0,z-19),8.76,4,Math.min(z,19)+9,white)
+ box(x,129,z+10,8.76,1.6,2.6,steel)
+ if(i%4===0)box(x,129,z,1.8,1.8,11,steel)
+}
+for(const x of [337,425,502,542])box(x,148,0,6,7,Math.min(74,(x-215)*.296-7),steel)
+box(493,161,68,62,4,24,white)
+function draw(){
+ const W=canvas.width,H=canvas.height,img=ctx.createImageData(W,H),buf=new Float32Array(W*H).fill(-Infinity)
+ const a=+$('#yaw').value*Math.PI/180,b=+$('#pitch').value*Math.PI/180,s=W/925
+ function project([x,y,z]){
+ x-=412;y-=55;z-=210
+ const d=y*Math.cos(a)-x*Math.sin(a)
+ return [W/2+s*(x*Math.cos(a)+y*Math.sin(a)),H/2+s*(d*Math.sin(b)-z*Math.cos(b)),d*Math.cos(b)+z*Math.sin(b)]
+ }
+ function tri([x,y,z],[u,v,w],[p,q,r],c){
+ const x0=Math.max(0,Math.ceil(Math.min(x,u,p))),x1=Math.min(W-1,Math.max(x,u,p)),y0=Math.max(0,Math.ceil(Math.min(y,v,q))),y1=Math.min(H-1,Math.max(y,v,q))
+ u-=x;v-=y;p-=x;q-=y
+ const det=u*q-v*p
+ if(Math.abs(det)<1e-6)return
+ for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+ const l=((i-x)*q-(j-y)*p)/det,m=((j-y)*u-(i-x)*v)/det
+ if(l<-.00001||m<-.00001||l+m>1.00001)continue
+ const k=j*W+i,h=z+(w-z)*l+(r-z)*m
+ if(h<buf[k])continue
+ buf[k]=h
+ const o=k*4
+ img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255
+ }
+ }
+ for(const [face,c] of W===320?faces.filter(f=>!f.detail).concat(pixelFaces):faces){const [A,B,C,D]=face.map(project);tri(A,B,C,c);tri(B,C,D,c)}
+ if(W===320)for(let i=0;i<img.data.length;i+=4){
+  img.data[i]&=248;img.data[i+1]&=252;img.data[i+2]&=248
+ }
+ ctx.putImageData(img,0,0)
+}
+const views=[[25,14],[0,0],[-26,12],[-12,64]]
+function setView(i){
+ document.querySelectorAll('#views button').forEach((el,j)=>el.classList.toggle('active',i===j))
+ if(i>=0){$('#yaw').value=views[i][0];$('#pitch').value=views[i][1]}
+ draw()
+}
+document.querySelectorAll('#views button').forEach((el,i)=>el.onclick=()=>setView(i))
+document.querySelectorAll('input').forEach(el=>el.oninput=()=>setView(-1))
+let start
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,+$('#yaw').value,+$('#pitch').value]}
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){$('#yaw').value=start[2]+(start[0]-e.clientX)*.3;$('#pitch').value=start[3]+(e.clientY-start[1])*.3;setView(-1)}}
+document.querySelectorAll('#mode button').forEach((el,i)=>el.onclick=()=>{
+ document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('active',b===el))
+ canvas.width=i?320:1280;canvas.height=i?240:960
+ canvas.style.imageRendering=i?'pixelated':'auto'
+ draw()
+})
+setView(0)
+</script></html>
