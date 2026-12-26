@@ -709,7 +709,7 @@
   const catIds={4:'zhixin',6:'spring-dorm',11:'design-west',12:'zhili-l3',13:'zhizhen',14:'zhili-l2',15:'zhili-l1'};
   let handoff=null;
   if(catKey!==null && /^([0-9]|1[0-8])$/.test(catKey)){
-    const name=catNames[+catKey];
+    const name=catNames[+catKey===16?14:+catKey];
     handoff=placeById['building-'+catIds[catKey]] || null;
     const start=screens.find(s=>s.dataset.flowScreen==='start');
     const note=start.querySelector('.screen-copy');
