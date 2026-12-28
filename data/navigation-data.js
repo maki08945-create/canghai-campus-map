@@ -18,7 +18,6 @@ const navigationData = {
     { id: 'l1-south-walk', name: '致理楼 L1 南侧步道', point: [22.53043, 113.93496] },
     { id: 'zhili-l1-entry', name: '致理楼 L1 外侧入口', point: [22.53056, 113.93525] },
     { id: 'l2-south-walk', name: '致理楼 L2 南侧步道', point: [22.53105, 113.93470] },
-    { id: 'zhili-l2-entry', name: '致理楼 L2 外侧入口', point: [22.53105, 113.93470] },
     { id: 'l7-south-walk', name: '致艺楼南侧步道', point: [22.53160, 113.93455] },
     { id: 'design-west-entry', name: '致艺楼 L7 西侧入口', point: [22.53170, 113.93455] },
     { id: 'design-east-entry', name: '致艺楼 L7 东侧入口', point: [22.53245, 113.93450] },
@@ -52,7 +51,7 @@ const navigationData = {
     { id: 'building-design-west', name: '致艺楼（西翼）', type: '教学楼', aliases: ['致艺楼', '设计教学楼', '西翼'], buildingId: 'design-west', nodeId: 'design-west-entry' },
     { id: 'building-design-east', name: '致艺楼（东翼）', type: '教学楼', aliases: ['致艺楼', '设计教学楼', '东翼'], buildingId: 'design-east', nodeId: 'design-east-entry' },
     { id: 'building-zhili-l1', name: '致理楼 L1', type: '教学楼', aliases: ['致理', 'l1'], buildingId: 'zhili-l1', nodeId: 'zhili-l1-entry' },
-    { id: 'building-zhili-l2', name: '致理楼 L2', type: '教学楼', aliases: ['致理', 'l2'], buildingId: 'zhili-l2', nodeId: 'zhili-l2-entry' },
+    { id: 'building-zhili-l2', name: '致理楼 L2', type: '教学楼', aliases: ['致理', 'l2'], buildingId: 'zhili-l2', nodeId: 'l2-south-walk' },
     { id: 'building-zhili-l3', name: '致理楼 L3', type: '教学楼', aliases: ['致理', 'l3'], buildingId: 'zhili-l3', nodeId: 'zhili-l3-entry' },
     { id: 'building-zhizhen', name: '致真楼', type: '教学楼', aliases: ['致真'], buildingId: 'zhizhen', nodeId: 'zhizhen-entry' },
     { id: 'building-zhixin', name: '致信楼', type: '教学楼', aliases: ['致信'], buildingId: 'zhixin', nodeId: 'zhixin-entry' },
@@ -73,4 +72,3 @@ const navigationData = {
 
 if (typeof module !== 'undefined') module.exports = { navigationData };
 if (typeof window !== 'undefined') window.CanghaiNavigationData = navigationData;
-
