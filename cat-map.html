@@ -13,7 +13,7 @@
     <section id="building-action-sheet" class="building-action-sheet" hidden aria-label="建筑操作"><div class="action-sheet-card"><button type="button" class="sheet-close" data-close-building-sheet aria-label="关闭">×</button><p class="screen-step">已选建筑</p><h2 id="building-action-name">致艺楼</h2><p id="building-action-note">先查看楼内分区，或直接把这栋楼设为目的地。</p><div class="action-sheet-buttons"><button type="button" class="secondary-action" data-building-action="interior">查看内部</button><button type="button" class="primary-action" data-building-action="route">进入寻路</button></div></div></section>
     <section id="interior-overlay" class="interior-overlay" hidden aria-label="致艺楼内部示意"><header class="interior-header"><button type="button" class="text-action" data-close-interior>‹ 返回校园地图</button><div><p class="screen-step">致艺楼 · 室内示意</p><h2>分楼层查看</h2></div></header><div class="interior-stage"><canvas id="interior-canvas" aria-label="可旋转、拖动、缩放的致艺楼室内示意图"></canvas><div class="interior-help">单指旋转 / 平移 · 双指或滚轮缩放</div></div><aside class="interior-panel"><p class="screen-step">室内信息</p><h3 id="interior-floor-title">1F · 入口与公共设施</h3><p id="interior-floor-note">该视图为课程原型示意，门牌范围与设施位置待现场核实。</p><div class="floor-tabs" role="tablist"><button type="button" data-interior-floor="1F" class="is-active">1F</button><button type="button" data-interior-floor="2F">2F</button><button type="button" data-interior-floor="3F">3F</button></div><div id="interior-zone-list" class="interior-zone-list"></div></aside></section>
     <nav class="toolbar" aria-label="地图视图"><button type="button" data-preset="top" class="is-active">平面地图</button><button type="button" data-preset="free">3D 查看</button><button type="button" data-preset="low">低角度</button></nav><footer><span>楼栋轮廓与室外步行网用于课程原型演示。</span><span>卫生间、饮水点、电梯等室内信息均为待核实的模拟标记。</span></footer>
-  </main><script src="./data/canghai-spatial-data.js"></script><script src="./data/navigation-data.js?rev=l2"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js?rev=courtyard1"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
+  </main><script src="./data/canghai-spatial-data.js?rev=campus19"></script><script src="./data/navigation-data.js?rev=l2"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js?rev=campus19"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
 /* One shared 3D scene: buildings, roads, selectable places, and navigation. */
 (function initializeCombinedCampusMap() {
   const campusData = window.CanghaiCampusData;
@@ -55,7 +55,7 @@
   const outdoorGraph = buildGraph(navigationData.edges.filter((edge) => edge.kind !== 'covered-connector'));
   const model = buildCampusModel(campusData);
   const colors = ['#9fc4d8', '#c5b7e4', '#a8cec0', '#ebc993', '#b7c3cf'];
-  let state = { ...setPreset(createViewerState(), 'top'), startNodeId: navigationData.defaultStartNodeId, startPickPixel: null, targetPlaceId: null, targetNodeId: null, targetPickPixel: null, nearbyCandidatePlaceIds: [], nearbyPickPixel: null, mapMode: 'idle', routeStrategy: 'outdoor' };
+  let state = { ...setPreset(createViewerState(), 'free'), startNodeId: navigationData.defaultStartNodeId, startPickPixel: null, targetPlaceId: null, targetNodeId: null, targetPickPixel: null, nearbyCandidatePlaceIds: [], nearbyPickPixel: null, mapMode: 'idle', routeStrategy: 'outdoor' };
   let flow = createFlowState();
   let lastFaces = [];
   const activePointers = new Map();
@@ -161,7 +161,8 @@
   }
 
   function drawGroundPlane() {
-    drawPolygon(projectGroundPlane(model, state.camera, viewport()), '#dceae4', '#a6bdb2');
+    drawPolygon(projectGroundPlane(model, state.camera, viewport()), '#e4e9e3', '#c0ccc0');
+    if(campusData.campusBoundary)drawPolygon(campusData.campusBoundary.map(projectedBase),'#c0cfa9','#94a887');
   }
 
   function drawMapSurfaces() {
@@ -231,17 +232,32 @@
     lastFaces.forEach((face) => {
       const selected = face.buildingId === state.selectedBuildingId;
       const target = face.buildingId === targetPlace()?.buildingId;
-      const base = face.building.component==='studio' ? '#828984' : face.building.component==='glass' ? '#9eafb3' : '#e3e3db';
-      const fill = face.kind === 'roof' ? base : shade(base, 0.76 + (face.wallIndex % 2) * 0.08);
+      const base = face.building.component==='studio' ? '#8c918c'
+        : face.building.component==='glass' ? '#9eafb3'
+        : face.building.facade==='balcony' ? '#ddd6c5' : '#e6e6df';
+      const wall=face.building.walls[face.wallIndex || 0];
+      const dx=wall[1].x-wall[0].x,dy=wall[1].y-wall[0].y;
+      const light=.78+.17*Math.abs((dx*.6+dy*.8)/(Math.hypot(dx,dy)||1));
+      const fill = face.kind === 'roof' ? shade(base,.94) : shade(base,light);
       drawPolygon(face.points, fill, target ? '#bb7039' : selected ? '#177d86' : '#87938f');
       if(face.kind==='wall')drawFacade(face);
     });
   }
 
 
+  function drawBuildingShadows(){
+    for(const building of model.buildings){
+      if(building.component==='column' || building.component==='stair')continue;
+      const polygon=building.footprint.map(([lat,lon])=>projectedBase([
+        lat-building.heightMeters*.35/111320,
+        lon+building.heightMeters*.55/(111320*Math.cos(lat*Math.PI/180))]));
+      drawPolygon(polygon,'rgba(45,65,50,.15)','transparent');
+    }
+  }
+
   function drawFacade(face){
     const building=face.building;
-    if(['column','deck'].includes(building.component))return;
+    if(['column','deck','stair'].includes(building.component))return;
     const wall=building.walls[face.wallIndex];
     const width=Math.hypot(wall[1].x-wall[0].x,wall[1].y-wall[0].y);
     const height=wall[3].z-wall[0].z;
@@ -249,9 +265,11 @@
     const a=face.points[0],b=face.points[1],d=face.points[3];
     const point=(u,v)=>({x:a.x+(b.x-a.x)*u+(d.x-a.x)*v,y:a.y+(b.y-a.y)*u+(d.y-a.y)*v});
     const patch=(u,v,w,h,color)=>drawPolygon([point(u,v),point(u+w,v),point(u+w,v+h),point(u,v+h)],color,'rgba(80,90,90,.15)');
-    const glass=building.component==='glass' || building.id.startsWith('zhili');
+    const glass=building.component==='glass' || ['glass','frame'].includes(building.facade);
     const podium=building.component==='podium';
-    const cols=Math.max(1,Math.floor(width/(glass?2.4:4)));
+    const balcony=building.facade==='balcony';
+    const fins=building.facade==='fins';
+    const cols=Math.max(1,Math.floor(width/(glass?3.6:5.5)));
     const rows=podium || building.component==='studio' ? 1 : Math.max(1,Math.round(height/3.6));
     for(let row=0;row<rows;row++){
       for(let col=0;col<cols;col++){
@@ -259,6 +277,8 @@
         const v=(row+.25)/rows;
         const color=(row+col)%4===0?'#99adb4':'#607d89';
         patch(u,v,(glass?.68:.42)/cols,(podium?.12:.53)/rows,color);
+        if(balcony)patch(u-.05/cols,v-.08/rows,.75/cols,.06/rows,'#e7e3d6');
+        if(fins)patch(u,v,.08/cols,.65/rows,'#e9e6d9');
         if(!glass && !podium)patch(u,v,.42/cols,.045/rows,'#bdc5c2');
       }
     }
@@ -374,6 +394,23 @@
     context.fillRect(0, 0, width, height);
     drawGroundPlane();
     drawMapSurfaces();
+    if(!showStreetMap){
+      for(const road of campusData.hardwareRoads || []){
+        const points=road.map(projectedBase);
+        drawLine(points,'#a9af9c',8);
+        drawLine(points,'#e3dfcc',6);
+      }
+      drawBuildingShadows();
+      for(const pos of campusData.trees || []){
+        const base=projectedGeo(pos,0), crown=projectedGeo(pos,4);
+        const radius=Math.max(1.4,Math.min(6,state.camera.zoom*2.7));
+        context.fillStyle='rgba(53,80,51,.20)';
+        context.beginPath();context.ellipse(base.x+radius*.5,base.y,radius*1.2,radius*.5,0,0,2*Math.PI);context.fill();
+        const foliage=context.createRadialGradient(crown.x-radius*.4,crown.y-radius*.4,0,crown.x,crown.y,radius);
+        foliage.addColorStop(0,'#a5b98b');foliage.addColorStop(.6,'#839e72');foliage.addColorStop(1,'#5c7960');
+        context.fillStyle=foliage;context.beginPath();context.arc(crown.x,crown.y,radius,0,2*Math.PI);context.fill();
+      }
+    }
     drawStreetMap();
     drawRoadNetwork();
     lastFaces = projectFaces(model, state.camera, { width, height });
@@ -562,6 +599,13 @@
   function openBuildingAction(buildingId) {
     const buildingPlace = buildingPlaceById[buildingId];
     state = { ...selectBuilding(state, buildingId), nearbyCandidatePlaceIds: [], nearbyPickPixel: null };
+    if(!buildingPlace){
+      const building=model.buildings.find(b=>b.id===buildingId);
+      mapHint.textContent=(building?.name || '建筑')+' · 手机步行路网待补';
+      render();
+      mapHint.textContent=(building?.name || '建筑')+' · 手机步行路网待补';
+      return;
+    }
     if (window.CanghaiMapHooks?.onBuildingSelected) {
       window.CanghaiMapHooks.onBuildingSelected(buildingId, state.mapMode);
       return;
