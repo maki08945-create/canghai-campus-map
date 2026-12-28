@@ -13,7 +13,8 @@
     <section id="building-action-sheet" class="building-action-sheet" hidden aria-label="建筑操作"><div class="action-sheet-card"><button type="button" class="sheet-close" data-close-building-sheet aria-label="关闭">×</button><p class="screen-step">已选建筑</p><h2 id="building-action-name">致艺楼</h2><p id="building-action-note">先查看楼内分区，或直接把这栋楼设为目的地。</p><div class="action-sheet-buttons"><button type="button" class="secondary-action" data-building-action="interior">查看内部</button><button type="button" class="primary-action" data-building-action="route">进入寻路</button></div></div></section>
     <section id="interior-overlay" class="interior-overlay" hidden aria-label="致艺楼内部示意"><header class="interior-header"><button type="button" class="text-action" data-close-interior>‹ 返回校园地图</button><div><p class="screen-step">致艺楼 · 室内示意</p><h2>分楼层查看</h2></div></header><div class="interior-stage"><canvas id="interior-canvas" aria-label="可旋转、拖动、缩放的致艺楼室内示意图"></canvas><div class="interior-help">单指旋转 / 平移 · 双指或滚轮缩放</div></div><aside class="interior-panel"><p class="screen-step">室内信息</p><h3 id="interior-floor-title">1F · 入口与公共设施</h3><p id="interior-floor-note">该视图为课程原型示意，门牌范围与设施位置待现场核实。</p><div class="floor-tabs" role="tablist"><button type="button" data-interior-floor="1F" class="is-active">1F</button><button type="button" data-interior-floor="2F">2F</button><button type="button" data-interior-floor="3F">3F</button></div><div id="interior-zone-list" class="interior-zone-list"></div></aside></section>
     <nav class="toolbar" aria-label="地图视图"><button type="button" data-preset="top" class="is-active">平面地图</button><button type="button" data-preset="free">3D 查看</button><button type="button" data-preset="low">低角度</button></nav><footer><span>楼栋轮廓与室外步行网用于课程原型演示。</span><span>卫生间、饮水点、电梯等室内信息均为待核实的模拟标记。</span></footer>
-  </main><script src="./data/canghai-spatial-data.js"></script><script src="./data/navigation-data.js"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>/* One shared 3D scene: buildings, roads, selectable places, and navigation. */
+  </main><script src="./data/canghai-spatial-data.js"></script><script src="./data/navigation-data.js?rev=l2"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
+/* One shared 3D scene: buildings, roads, selectable places, and navigation. */
 (function initializeCombinedCampusMap() {
   const campusData = window.CanghaiCampusData;
   const navigationData = window.CanghaiNavigationData;
@@ -189,12 +190,12 @@
   function drawRoadNetwork() {
     // Do not render the old hand-drawn road guesses. The visible internal
     // walking layer is the separately audited navigation graph below.
-    campusData.roads.filter((road) => road.source !== 'schematic-reference').forEach((road) => {
+    if(!showStreetMap) campusData.roads.filter((road) => road.source !== 'schematic-reference').forEach((road) => {
       const points = road.line.map(projectedBase);
       drawRoadSurface(points, road.classification);
       drawRoadLabel(road, points);
     });
-    navigationData.edges.forEach((edge) => {
+    if(!showStreetMap) navigationData.edges.forEach((edge) => {
       const points = geometry.edgePolyline(edge, nodeById).map(projectedBase);
       if (edge.kind === 'covered-connector') {
         drawLine(points, '#ece4fa', 8);
@@ -341,11 +342,13 @@
     context.fillRect(0, 0, width, height);
     drawGroundPlane();
     drawMapSurfaces();
+    drawStreetMap();
     drawRoadNetwork();
     lastFaces = projectFaces(model, state.camera, { width, height });
-    drawBuildings();
-    drawBuildingLabels();
+    if(!showStreetMap)drawBuildings();
+    if(!showStreetMap)drawBuildingLabels();
     drawFacilitiesAndEndpoints();
+    drawLocation();
     updatePanel();
   }
 
@@ -369,6 +372,11 @@
     zoomRange.value = String(Math.round(state.camera.zoom * 100));
     zoomValue.textContent = `${Math.round(state.camera.zoom * 100)}%`;
     screens.forEach((screen) => { const active = screen.dataset.flowScreen === flow.screen; screen.hidden = !active; screen.classList.toggle('is-active', active); });
+    refreshTrip();
+    if(imported && flow.screen==='route'){
+      routeTitle.textContent='前往 '+stopLabel(stops[station]);
+      if(!targetPlace())routeSummary.textContent='此站步行路网待补，到达后可继续下一站。';
+    }
     mapHint.textContent = state.activePreset === 'top' ? (state.mapMode === 'start' ? '点选地图，附近地点会给出候选' : (state.mapMode === 'target' ? '点选楼栋、设施或空白地图位置' : '单指拖动平移 · 双指缩放')) : '拖动旋转 3D 视图 · 双指缩放 / 平移';
   }
 
@@ -651,7 +659,7 @@
     if (action === 'begin') { flow = transitionFlow(flow, 'begin'); state = { ...state, mapMode: 'start' }; }
     else if (action === 'back-welcome') { flow = { ...flow, screen: 'welcome' }; state = { ...state, mapMode: 'idle' }; }
     else if (action === 'edit-start') { flow = transitionFlow(flow, 'edit-start'); state = { ...state, mapMode: 'start' }; }
-    else if (action === 'edit-target') { flow = transitionFlow(flow, 'edit-target'); state = { ...state, mapMode: 'target' }; }
+    else if (action === 'edit-target') { imported=false; const url=new URL(location.href);url.searchParams.delete('trip');history.replaceState(null,'',url); flow = transitionFlow(flow, 'edit-target'); state = { ...state, mapMode: 'target' }; }
     render();
   }));
   document.querySelectorAll('[data-start-mode]').forEach((button) => button.addEventListener('click', () => {
@@ -681,7 +689,7 @@
       return;
     }
     const confirmation = event.target.closest('[data-confirm]')?.dataset.confirm;
-    if (confirmation === 'start') { flow = transitionFlow(flow, 'confirm-start'); state = { ...state, mapMode: 'target' }; if (handoff) { selectTargetCandidate(handoff.id); handoff=null; } }
+    if (confirmation === 'start') { flow = transitionFlow(flow, 'confirm-start'); state = { ...state, mapMode: 'target' }; if (imported) { followStation(); return; } else if (handoff) { selectTargetCandidate(handoff.id); handoff=null; } }
     if (confirmation === 'target') { flow = transitionFlow(flow, 'confirm-target'); state = { ...state, mapMode: 'idle' }; }
     render();
   });
@@ -714,13 +722,179 @@
     const start=screens.find(s=>s.dataset.flowScreen==='start');
     const note=start.querySelector('.screen-copy');
     note.textContent=handoff?'已从掌机带入「'+name+'」。确认你的实际起点后查看目的地。':'掌机地点「'+name+'」尚未录入手机路网。可在掌机查看示意路线，或在这里另选目的地。';
-    if(!handoff){location.replace('./cat.html?to='+catKey);return;}
     flow=transitionFlow(flow,'begin');state={...state,mapMode:'start'};
   }
+  const tileImages = new Map();
+  let showStreetMap = false;
+  const streetButton = document.createElement('button');
+  streetButton.textContent = '真实地图';
+  const toolbar = document.querySelector('.toolbar');
+  toolbar.prepend(streetButton);
+  const credit = document.createElement('a');
+  credit.href = 'https://www.openstreetmap.org/copyright';
+  credit.textContent = '© OpenStreetMap contributors';
+  credit.style.cssText = 'position:absolute;bottom:4px;right:4px;background:white;color:#264440;font:11px sans-serif;padding:3px;z-index:3';
+  credit.hidden = true;
+  canvas.parentElement.append(credit);
+  streetButton.onclick = () => {
+    showStreetMap = !showStreetMap;
+    if(showStreetMap) state = setPreset(state,'top');
+    render();
+  };
+  controls.forEach(button => button.addEventListener('click', () => {
+    showStreetMap=false; render();
+  }));
+  function drawStreetMap(){
+    credit.hidden = !showStreetMap;
+    streetButton.setAttribute('aria-pressed', String(showStreetMap));
+    streetButton.classList.toggle('is-active',showStreetMap);
+    if(!showStreetMap)return;
+    const z = state.camera.zoom > 1.45 ? 18 : 17;
+    const count = 2**z;
+    const tileX = lon => Math.floor((lon+180)/360*count);
+    const tileY = lat => Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*count/2);
+    const corner = (x,y) => projectedBase([
+      Math.atan(Math.sinh(Math.PI*(1-2*y/count)))*180/Math.PI, x/count*360-180
+    ]);
+    const bounds = campusData.bounds;
+    const {width,height}=viewport();
+    for(let x=tileX(bounds.minLon)-1;x<=tileX(bounds.maxLon)+1;x++){
+      for(let y=tileY(bounds.maxLat)-1;y<=tileY(bounds.minLat)+1;y++){
+        const a=corner(x,y), b=corner(x+1,y), c=corner(x,y+1);
+        if(Math.max(a.x,b.x,c.x)<0 || Math.min(a.x,b.x,c.x)>width ||
+           Math.max(a.y,b.y,c.y)<0 || Math.min(a.y,b.y,c.y)>height)continue;
+        const key=z+'/'+x+'/'+y;
+        let img=tileImages.get(key);
+        if(!img){
+          img=new Image();tileImages.set(key,img);
+          img.onload=()=>{if(showStreetMap)render()};
+          img.onerror=()=>{if(showStreetMap){showStreetMap=false;render();positionNote.textContent='真实地图暂时无法加载，已显示校园模型。';streetButton.textContent='重试真实地图';}tileImages.delete(key)};
+          img.src='https://tile.openstreetmap.org/'+key+'.png';
+        }
+        if(!img.naturalWidth)continue;
+        context.save();
+        context.transform((b.x-a.x)/256,(b.y-a.y)/256,(c.x-a.x)/256,(c.y-a.y)/256,a.x,a.y);
+        context.drawImage(img,0,0,256.2,256.2);context.restore();
+      }
+    }
+  }
+
+  const params = new URLSearchParams(location.search);
+  const rawTrip = params.get('trip') || '';
+  const encodedStops = rawTrip.slice(1).match(/.{3}/g) || [];
+  const stops = encodedStops.map(code => ({
+    id: parseInt(code[0],32), room: parseInt(code.slice(1),32)
+  }));
+  let station = Number(rawTrip[0]);
+  let imported = /^[0-4](?:[0-9a-i][0-4][0-9a-v]){1,5}$/.test(rawTrip)
+    && station < stops.length && stops.every(s => s.id !== 16 && s.room <= 150);
+  let locationFix = null;
+  const startScreen = screens.find(screen => screen.dataset.flowScreen === 'start');
+  const locate = document.createElement('button');
+  locate.className = 'primary-action';
+  locate.textContent = '使用我的位置';
+  const positionNote = document.createElement('p');
+  positionNote.setAttribute('role','status');
+  startScreen.querySelector('.choice-row').before(locate, positionNote);
+  locate.onclick = () => {
+    if (!navigator.geolocation) { positionNote.textContent='当前浏览器无法定位，请在地图上选择起点。'; return; }
+    locate.disabled=true;
+    positionNote.textContent='正在获取位置…';
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+      locate.disabled=false;
+      if (flow.screen !== 'start') return;
+      const {latitude:lat, longitude:lon, accuracy} = coords;
+      const {minLat,maxLat,minLon,maxLon}=campusData.bounds;
+      if(lat<minLat || lat>maxLat || lon<minLon || lon>maxLon){
+        positionNote.textContent='当前位置在地图范围外，可手动选起点预览路线。';return;
+      }
+      locationFix={point:[lat,lon],accuracy};
+      const here=model.toLocal(locationFix.point);
+      const candidates=navigationData.nodes.filter(node=>outdoorGraph[node.id]).map(node=>{
+        const p=model.toLocal(node.point);
+        return {node,distance:Math.hypot(p.x-here.x,p.y-here.y)};
+      }).sort((a,b)=>a.distance-b.distance);
+      const best=candidates[0];
+      positionNote.textContent='定位精度约 '+Math.round(accuracy)+' 米。';
+      if(accuracy>50 || !best || best.distance>65){
+        positionNote.textContent+='请对照蓝点和现场道路选起点。';render();return;
+      }
+      positionNote.textContent+='附近步行节点距你约 '+Math.round(best.distance)+' 米，请核对道路是否可达。';
+      selectStartCandidate(best.node.id);
+    },error=>{
+      locate.disabled=false;
+      positionNote.textContent=error.code===1?'定位权限未开启，可手动选择起点。':'暂时无法定位，请重试或手动选择起点。';
+    },{enableHighAccuracy:true,timeout:12000,maximumAge:10000});
+  };
+  function drawLocation(){
+    if(!locationFix)return;
+    const [lat,lon]=locationFix.point;
+    const center=projectedBase([lat,lon]);
+    const ring=[];
+    for(let i=0;i<32;i++){
+      const angle=i*Math.PI/16;
+      ring.push(projectedBase([lat+Math.sin(angle)*locationFix.accuracy/111320,
+        lon+Math.cos(angle)*locationFix.accuracy/(111320*Math.cos(lat*Math.PI/180))]));
+    }
+    drawPolygon(ring,'rgba(29,115,204,.11)','rgba(29,115,204,.35)');
+    drawCircle(center,6,'#176fc5','#fff');
+  }
+  const panel=document.createElement('section');
+  const itinerary=document.createElement('ol');
+  const nextStop=document.createElement('button');
+  nextStop.className='primary-action';
+  panel.append(itinerary,nextStop);
+  document.querySelector('.navigation-panel').prepend(panel);
+  function stopLabel(stop){
+    const room=stop.room;
+    const floor=Math.ceil(room/15);
+    return catNames[stop.id]+(room?' · '+floor+'楼 '+(floor*100+(room-1)%15+1)+'（模拟门牌）':'');
+  }
+  function refreshTrip(){
+    panel.hidden=!imported;
+    if(!imported)return;
+    itinerary.replaceChildren(...stops.map((stop,i)=>{
+      const item=document.createElement('li');
+      item.textContent=(i<station?'已完成 · ':i===station?'当前站 · ':'')+stopLabel(stop)
+        +(catIds[stop.id]?'':' · 路网待补');
+      if(i===station)item.style.fontWeight='bold';
+      return item;
+    }));
+    nextStop.hidden=flow.screen!=='route';
+    nextStop.textContent=station===stops.length-1?'完成行程':'已到达，前往下一站';
+  }
+  function followStation(){
+    const stop=stops[station];
+    const target=placeById['building-'+catIds[stop.id]];
+    state={...state,targetPlaceId:null,targetNodeId:null,targetPickPixel:null,mapMode:'idle'};
+    if(target){
+      selectTargetCandidate(target.id);
+      flow=transitionFlow(flow,'confirm-target');
+    }else flow={...flow,screen:'route'};
+    state={...state,mapMode:'idle'};
+    render();
+  }
+  nextStop.onclick=()=>{
+    const previous=targetPlace();
+    if(++station===stops.length){
+      imported=false;
+      const url=new URL(location.href);url.searchParams.delete('trip');history.replaceState(null,'',url);
+      flow=createFlowState();state={...state,targetPlaceId:null,targetNodeId:null,targetPickPixel:null,mapMode:'idle'};
+    }else{
+      const url=new URL(location.href);url.searchParams.set('trip',station+rawTrip.slice(1));history.replaceState(null,'',url);
+      if(previous){state={...state,startNodeId:previous.nodeId,startPickPixel:null};followStation();return;}
+      flow=transitionFlow(flow,'edit-start');state={...state,mapMode:'start'};
+    }
+    render();
+  };
+  if(imported){
+    flow=transitionFlow(flow,'begin');state={...state,mapMode:'start'};
+    startScreen.querySelector('.screen-copy').textContent='已带入掌机行程，请确认实际起点。';
+  }
+
   new ResizeObserver(resizeCanvas).observe(canvas);
   resizeCanvas();
 }());
-
 </script><script src="./interior-ui.js"></script></body>
 </html>
 
