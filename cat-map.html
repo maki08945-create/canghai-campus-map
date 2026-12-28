@@ -796,11 +796,14 @@
   const positionNote = document.createElement('p');
   positionNote.setAttribute('role','status');
   startScreen.querySelector('.choice-row').before(locate, positionNote);
+  let locationRequest=0;
   locate.onclick = () => {
+    const request=++locationRequest;
     if (!navigator.geolocation) { positionNote.textContent='当前浏览器无法定位，请在地图上选择起点。'; return; }
     locate.disabled=true;
     positionNote.textContent='正在获取位置…';
     navigator.geolocation.getCurrentPosition(({coords}) => {
+      if(request!==locationRequest)return;
       locate.disabled=false;
       if (flow.screen !== 'start') return;
       const {latitude:lat, longitude:lon, accuracy} = coords;
@@ -821,7 +824,12 @@
       }
       positionNote.textContent+='附近步行节点距你约 '+Math.round(best.distance)+' 米，请核对道路是否可达。';
       selectStartCandidate(best.node.id);
+      if(imported){
+        flow=transitionFlow(flow,'confirm-start');
+        followStation();
+      }
     },error=>{
+      if(request!==locationRequest)return;
       locate.disabled=false;
       positionNote.textContent=error.code===1?'定位权限未开启，可手动选择起点。':'暂时无法定位，请重试或手动选择起点。';
     },{enableHighAccuracy:true,timeout:12000,maximumAge:10000});
@@ -843,8 +851,22 @@
   const itinerary=document.createElement('ol');
   const nextStop=document.createElement('button');
   nextStop.className='primary-action';
-  panel.append(itinerary,nextStop);
-  document.querySelector('.navigation-panel').prepend(panel);
+  const currentLeg=document.createElement('strong');
+  const chooseStart=document.createElement('select');
+  chooseStart.setAttribute('aria-label','选择实际出发地');
+  chooseStart.add(new Option('或手动选择出发地…',''));
+  navigationData.nodes.forEach(node=>chooseStart.add(new Option(node.name,node.id)));
+  chooseStart.onchange=()=>{
+    if(!chooseStart.value)return;
+    ++locationRequest;locate.disabled=false;
+    selectStartCandidate(chooseStart.value);
+    flow=transitionFlow(flow,'confirm-start');
+    followStation();
+  };
+  panel.style.cssText='margin:8px auto;padding:14px;width:min(100%,720px);box-sizing:border-box;background:#fffdf1;border:1px solid #c8d9c4;border-radius:12px';
+  chooseStart.style.cssText='width:100%;min-height:42px;margin-top:8px;font-size:16px';
+  panel.append(currentLeg,itinerary,nextStop);
+  document.querySelector('.workspace').before(panel);
   function stopLabel(stop){
     const room=stop.room;
     const floor=Math.ceil(room/15);
@@ -852,7 +874,13 @@
   }
   function refreshTrip(){
     panel.hidden=!imported;
-    if(!imported)return;
+    if(!imported){
+      if(panel.contains(locate)){
+        locate.hidden=false;locate.textContent='使用我的位置';
+        startScreen.querySelector('.choice-row').before(locate,positionNote);
+      }
+      return;
+    }
     itinerary.replaceChildren(...stops.map((stop,i)=>{
       const item=document.createElement('li');
       item.textContent=(i<station?'已完成 · ':i===station?'当前站 · ':'')+stopLabel(stop)
@@ -860,7 +888,11 @@
       if(i===station)item.style.fontWeight='bold';
       return item;
     }));
-    nextStop.hidden=flow.screen!=='route';
+    currentLeg.textContent=flow.screen==='route' && routeToTarget()
+      ? '从'+nodeById[state.startNodeId].name+'前往'+stopLabel(stops[station])+' · 约'+routeToTarget().distance+'米'
+      : '第 '+(station+1)+' / '+stops.length+' 站 · '+stopLabel(stops[station]);
+    locate.hidden=chooseStart.hidden=flow.screen==='route' || !catIds[stops[station].id];
+    nextStop.hidden=false;
     nextStop.textContent=station===stops.length-1?'完成行程':'已到达，前往下一站';
   }
   function followStation(){
@@ -875,19 +907,23 @@
     render();
   }
   nextStop.onclick=()=>{
-    const previous=targetPlace();
+    ++locationRequest;locate.disabled=false;positionNote.textContent='';chooseStart.value='';
+    const previous=placeById['building-'+catIds[stops[station].id]];
     if(++station===stops.length){
-      imported=false;
+      imported=false;locate.hidden=false;locate.textContent='使用我的位置';
+      startScreen.querySelector('.choice-row').before(locate,positionNote);
       const url=new URL(location.href);url.searchParams.delete('trip');history.replaceState(null,'',url);
       flow=createFlowState();state={...state,targetPlaceId:null,targetNodeId:null,targetPickPixel:null,mapMode:'idle'};
     }else{
       const url=new URL(location.href);url.searchParams.set('trip',station+rawTrip.slice(1));history.replaceState(null,'',url);
-      if(previous){state={...state,startNodeId:previous.nodeId,startPickPixel:null};followStation();return;}
+      if(previous){flow={...flow,startConfirmed:true,startCandidateId:previous.nodeId};state={...state,startNodeId:previous.nodeId,startPickPixel:null};followStation();return;}
       flow=transitionFlow(flow,'edit-start');state={...state,mapMode:'start'};
     }
     render();
   };
   if(imported){
+    locate.textContent='从我的位置开始寻路';
+    nextStop.before(locate,positionNote,chooseStart);
     flow=transitionFlow(flow,'begin');state={...state,mapMode:'start'};
     startScreen.querySelector('.screen-copy').textContent='已带入掌机行程，请确认实际起点。';
   }
