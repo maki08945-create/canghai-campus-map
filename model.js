@@ -24,9 +24,16 @@
       y: (lat - centerLat) * metersPerLat,
       z,
     });
-    const buildings = data.buildings.map((building, index) => {
-      const heightMeters = building.heightUnits * FLOOR_HEIGHT_METERS;
-      const base = uniqueFootprint(building.footprint).map((point) => toLocal(point));
+    // Hardware courtyard components, with approximate visual heights.
+    const components = [{"parent": "design-west", "component": "podium", "footprint": [[22.532099, 113.93458922], [22.53233355, 113.93503099], [22.53270266, 113.93510312], [22.53271925, 113.93533238], [22.53270239, 113.93542046], [22.53221599, 113.93515389], [22.53189746, 113.93479991], [22.53193105, 113.93476479]], "baseHeight": 3.6, "topHeight": 10.8}, {"parent": "zhili-l3", "component": "deck", "footprint": [[22.53186339, 113.93541681], [22.53184666, 113.93534622], [22.53209825, 113.93548835], [22.5321486, 113.93547094], [22.53226593, 113.93563012], [22.53206441, 113.93582317], [22.53191354, 113.93564622]], "baseHeight": 3.1, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "studio", "footprint": [[22.53204766, 113.93578784], [22.53194708, 113.93566399], [22.53213179, 113.93550612], [22.53223237, 113.93562997]], "baseHeight": 3.6, "topHeight": 8.6}, {"parent": "zhili-l3", "component": "glass", "footprint": [[22.53188017, 113.93541688], [22.53193054, 113.93538184], [22.53208147, 113.93548828], [22.53201429, 113.9355585]], "baseHeight": 3.6, "topHeight": 7}, {"parent": "design-west", "component": "column", "footprint": [[22.53194026, 113.93479216], [22.53195536, 113.93479222], [22.53195534, 113.93480809], [22.53194024, 113.93480803]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "design-west", "component": "column", "footprint": [[22.53202408, 113.93488067], [22.53203918, 113.93488074], [22.53203917, 113.93489661], [22.53202407, 113.93489654]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "design-west", "component": "column", "footprint": [[22.53240973, 113.93523495], [22.53242483, 113.93523502], [22.53242482, 113.93525088], [22.53240972, 113.93525082]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "design-west", "component": "column", "footprint": [[22.53259424, 113.9353239], [22.53260934, 113.93532397], [22.53260933, 113.93533983], [22.53259423, 113.93533977]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "column", "footprint": [[22.53192279, 113.93562069], [22.53193789, 113.93562076], [22.53193788, 113.93563663], [22.53192277, 113.93563656]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "column", "footprint": [[22.53198983, 113.93570913], [22.53200494, 113.9357092], [22.53200492, 113.93572507], [22.53198982, 113.935725]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "column", "footprint": [[22.53205688, 113.93579758], [22.53207198, 113.93579764], [22.53207197, 113.93581351], [22.53205687, 113.93581344]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "column", "footprint": [[22.53214085, 113.93570979], [22.53215596, 113.93570986], [22.53215594, 113.93572572], [22.53214084, 113.93572566]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "column", "footprint": [[22.53222483, 113.93562201], [22.53223993, 113.93562207], [22.53223992, 113.93563794], [22.53222482, 113.93563787]], "baseHeight": 0, "topHeight": 3.6}, {"parent": "zhili-l3", "component": "column", "footprint": [[22.5320068, 113.93548002], [22.53202191, 113.93548008], [22.53202189, 113.93549595], [22.53200679, 113.93549588]], "baseHeight": 0, "topHeight": 3.6}];
+    const parts = [...data.buildings, ...components.map(part => ({
+      ...data.buildings.find(building=>building.id===part.parent), ...part, id:part.parent
+    }))];
+    const buildings = parts.map((building, index) => {
+      const heightMeters = building.topHeight ?? building.heightUnits * FLOOR_HEIGHT_METERS;
+      const raised = ['design-west','design-east','zhili-l3'].includes(building.id);
+      const baseHeight = building.baseHeight ?? (raised ? 3.6 : 0);
+      const base = uniqueFootprint(building.footprint).map((point) => toLocal(point,baseHeight));
       const roof = base.map((point) => ({ ...point, z: heightMeters }));
       const walls = base.map((point, wallIndex) => [
         point,
@@ -271,4 +278,3 @@
   if (typeof module !== 'undefined') module.exports = api;
   if (globalScope) globalScope.CanghaiModel = api;
 }(typeof window !== 'undefined' ? window : globalThis));
-
