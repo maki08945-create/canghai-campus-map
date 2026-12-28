@@ -13,7 +13,7 @@
     <section id="building-action-sheet" class="building-action-sheet" hidden aria-label="建筑操作"><div class="action-sheet-card"><button type="button" class="sheet-close" data-close-building-sheet aria-label="关闭">×</button><p class="screen-step">已选建筑</p><h2 id="building-action-name">致艺楼</h2><p id="building-action-note">先查看楼内分区，或直接把这栋楼设为目的地。</p><div class="action-sheet-buttons"><button type="button" class="secondary-action" data-building-action="interior">查看内部</button><button type="button" class="primary-action" data-building-action="route">进入寻路</button></div></div></section>
     <section id="interior-overlay" class="interior-overlay" hidden aria-label="致艺楼内部示意"><header class="interior-header"><button type="button" class="text-action" data-close-interior>‹ 返回校园地图</button><div><p class="screen-step">致艺楼 · 室内示意</p><h2>分楼层查看</h2></div></header><div class="interior-stage"><canvas id="interior-canvas" aria-label="可旋转、拖动、缩放的致艺楼室内示意图"></canvas><div class="interior-help">单指旋转 / 平移 · 双指或滚轮缩放</div></div><aside class="interior-panel"><p class="screen-step">室内信息</p><h3 id="interior-floor-title">1F · 入口与公共设施</h3><p id="interior-floor-note">该视图为课程原型示意，门牌范围与设施位置待现场核实。</p><div class="floor-tabs" role="tablist"><button type="button" data-interior-floor="1F" class="is-active">1F</button><button type="button" data-interior-floor="2F">2F</button><button type="button" data-interior-floor="3F">3F</button></div><div id="interior-zone-list" class="interior-zone-list"></div></aside></section>
     <nav class="toolbar" aria-label="地图视图"><button type="button" data-preset="top" class="is-active">平面地图</button><button type="button" data-preset="free">3D 查看</button><button type="button" data-preset="low">低角度</button></nav><footer><span>楼栋轮廓与室外步行网用于课程原型演示。</span><span>卫生间、饮水点、电梯等室内信息均为待核实的模拟标记。</span></footer>
-  </main><script src="./data/canghai-spatial-data.js"></script><script src="./data/navigation-data.js?rev=l2"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
+  </main><script src="./data/canghai-spatial-data.js"></script><script src="./data/navigation-data.js?rev=l2"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js?rev=courtyard1"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
 /* One shared 3D scene: buildings, roads, selectable places, and navigation. */
 (function initializeCombinedCampusMap() {
   const campusData = window.CanghaiCampusData;
@@ -231,10 +231,42 @@
     lastFaces.forEach((face) => {
       const selected = face.buildingId === state.selectedBuildingId;
       const target = face.buildingId === targetPlace()?.buildingId;
-      const base = target ? '#e76836' : (selected ? '#177d86' : colors[face.building.colorIndex % colors.length]);
+      const base = face.building.component==='studio' ? '#828984' : face.building.component==='glass' ? '#9eafb3' : '#e3e3db';
       const fill = face.kind === 'roof' ? base : shade(base, 0.76 + (face.wallIndex % 2) * 0.08);
-      drawPolygon(face.points, fill, target ? '#96391f' : '#506871');
+      drawPolygon(face.points, fill, target ? '#bb7039' : selected ? '#177d86' : '#87938f');
+      if(face.kind==='wall')drawFacade(face);
     });
+  }
+
+
+  function drawFacade(face){
+    const building=face.building;
+    if(['column','deck'].includes(building.component))return;
+    const wall=building.walls[face.wallIndex];
+    const width=Math.hypot(wall[1].x-wall[0].x,wall[1].y-wall[0].y);
+    const height=wall[3].z-wall[0].z;
+    if(width<3 || height<2)return;
+    const a=face.points[0],b=face.points[1],d=face.points[3];
+    const point=(u,v)=>({x:a.x+(b.x-a.x)*u+(d.x-a.x)*v,y:a.y+(b.y-a.y)*u+(d.y-a.y)*v});
+    const patch=(u,v,w,h,color)=>drawPolygon([point(u,v),point(u+w,v),point(u+w,v+h),point(u,v+h)],color,'rgba(80,90,90,.15)');
+    const glass=building.component==='glass' || building.id.startsWith('zhili');
+    const podium=building.component==='podium';
+    const cols=Math.max(1,Math.floor(width/(glass?2.4:4)));
+    const rows=podium || building.component==='studio' ? 1 : Math.max(1,Math.round(height/3.6));
+    for(let row=0;row<rows;row++){
+      for(let col=0;col<cols;col++){
+        const u=(col+.22)/cols;
+        const v=(row+.25)/rows;
+        const color=(row+col)%4===0?'#99adb4':'#607d89';
+        patch(u,v,(glass?.68:.42)/cols,(podium?.12:.53)/rows,color);
+        if(!glass && !podium)patch(u,v,.42/cols,.045/rows,'#bdc5c2');
+      }
+    }
+    if(building.component==='studio' && width>12){
+      const center=point(.5,.45);
+      context.fillStyle='#f4f2e9';context.font='600 9px sans-serif';context.textAlign='center';
+      context.fillText('STUDIO · 2F',center.x,center.y);
+    }
   }
 
   function drawBuildingLabels() {
@@ -268,7 +300,7 @@
     context.font = '700 12px Microsoft YaHei, sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    lastFaces.filter((face) => face.kind === 'roof').forEach((face) => {
+    lastFaces.filter((face) => face.kind === 'roof' && !face.building.component).forEach((face) => {
       if (placed.has(face.buildingId)) return;
       placed.add(face.buildingId);
       const label = face.building.name;
@@ -867,6 +899,21 @@
   chooseStart.style.cssText='width:100%;min-height:42px;margin-top:8px;font-size:16px';
   panel.append(currentLeg,itinerary,nextStop);
   document.querySelector('.workspace').before(panel);
+  const indoorSketch=document.createElement('button');
+  indoorSketch.type='button';
+  indoorSketch.className='map-choice';
+  indoorSketch.hidden=true;
+  indoorSketch.textContent='看 1F 入口与公共区示意（模拟）';
+  screens.find(s=>s.dataset.flowScreen==='route').querySelector('.nearby-section').before(indoorSketch);
+  indoorSketch.onclick=()=>{
+    window.CanghaiMapHooks?.onBuildingSelected?.('design-west','idle');
+    const interiorButton=document.querySelector('[data-building-action="interior"]');
+    if(interiorButton&&!interiorButton.hidden)interiorButton.click();
+  };
+  function roomParts(stop){
+    const floor=Math.ceil(stop.room/15);
+    return {floor,number:floor*100+(stop.room-1)%15+1};
+  }
   function stopLabel(stop){
     const room=stop.room;
     const floor=Math.ceil(room/15);
@@ -874,6 +921,8 @@
   }
   function refreshTrip(){
     panel.hidden=!imported;
+    const stop=stops[station];
+    indoorSketch.hidden=!(imported&&flow.screen==='route'&&stop&&catIds[stop.id]==='design-west');
     if(!imported){
       if(panel.contains(locate)){
         locate.hidden=false;locate.textContent='使用我的位置';
@@ -892,6 +941,13 @@
       ? '从'+nodeById[state.startNodeId].name+'前往'+stopLabel(stops[station])+' · 约'+routeToTarget().distance+'米'
       : '第 '+(station+1)+' / '+stops.length+' 站 · '+stopLabel(stops[station]);
     locate.hidden=chooseStart.hidden=flow.screen==='route' || !catIds[stops[station].id];
+    if(flow.screen==='route' && stop.room){
+      const parts=roomParts(stop);
+      const item=document.createElement('li');
+      item.className='indoor-step';
+      item.textContent='到达楼栋后，前往'+parts.floor+'楼，查找'+parts.number+'。门牌与室内分区为模拟，请核对现场标识。';
+      routeSteps.append(item);
+    }
     nextStop.hidden=false;
     nextStop.textContent=station===stops.length-1?'完成行程':'已到达，前往下一站';
   }
