@@ -13,7 +13,7 @@
     <section id="building-action-sheet" class="building-action-sheet" hidden aria-label="建筑操作"><div class="action-sheet-card"><button type="button" class="sheet-close" data-close-building-sheet aria-label="关闭">×</button><p class="screen-step">已选建筑</p><h2 id="building-action-name">致艺楼</h2><p id="building-action-note">先查看楼内分区，或直接把这栋楼设为目的地。</p><div class="action-sheet-buttons"><button type="button" class="secondary-action" data-building-action="interior">查看内部</button><button type="button" class="primary-action" data-building-action="route">进入寻路</button></div></div></section>
     <section id="interior-overlay" class="interior-overlay" hidden aria-label="致艺楼内部示意"><header class="interior-header"><button type="button" class="text-action" data-close-interior>‹ 返回校园地图</button><div><p class="screen-step">致艺楼 · 室内示意</p><h2>分楼层查看</h2></div></header><div class="interior-stage"><canvas id="interior-canvas" aria-label="可旋转、拖动、缩放的致艺楼室内示意图"></canvas><div class="interior-help">单指旋转 / 平移 · 双指或滚轮缩放</div></div><aside class="interior-panel"><p class="screen-step">室内信息</p><h3 id="interior-floor-title">1F · 入口与公共设施</h3><p id="interior-floor-note">该视图为课程原型示意，门牌范围与设施位置待现场核实。</p><div class="floor-tabs" role="tablist"><button type="button" data-interior-floor="1F" class="is-active">1F</button><button type="button" data-interior-floor="2F">2F</button><button type="button" data-interior-floor="3F">3F</button></div><div id="interior-zone-list" class="interior-zone-list"></div></aside></section>
     <nav class="toolbar" aria-label="地图视图"><button type="button" data-preset="top" class="is-active">平面地图</button><button type="button" data-preset="free">3D 查看</button><button type="button" data-preset="low">低角度</button></nav><footer><span>楼栋轮廓与室外步行网用于课程原型演示。</span><span>卫生间、饮水点、电梯等室内信息均为待核实的模拟标记。</span></footer>
-  </main><script src="./data/canghai-spatial-data.js?rev=campus19"></script><script src="./data/navigation-data.js?rev=l2"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js?rev=campus19"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
+  </main><script src="./data/canghai-spatial-data.js?rev=campus19"></script><script src="./data/navigation-data.js?rev=walk84"></script><script src="./navigation-geometry.js"></script><script src="./navigation-logic.js"></script><script src="./map-pick.js"></script><script src="./model.js?rev=campus19"></script><script src="./viewer-state.js"></script><script src="./flow-state.js"></script><script src="./interior-state.js"></script><script>
 /* One shared 3D scene: buildings, roads, selectable places, and navigation. */
 (function initializeCombinedCampusMap() {
   const campusData = window.CanghaiCampusData;
@@ -50,7 +50,7 @@
   const screens = [...document.querySelectorAll('[data-flow-screen]')];
   const nodeById = Object.fromEntries(navigationData.nodes.map((node) => [node.id, node]));
   const placeById = Object.fromEntries(navigationData.places.map((place) => [place.id, place]));
-  const buildingPlaceById = Object.fromEntries(navigationData.places.filter((place) => place.type === '教学楼')
+  const buildingPlaceById = Object.fromEntries(navigationData.places.filter(place => place.id.startsWith('building-'))
     .map((place) => [place.buildingId, place]));
   const outdoorGraph = buildGraph(navigationData.edges.filter((edge) => edge.kind !== 'covered-connector'));
   const model = buildCampusModel(campusData);
@@ -195,17 +195,6 @@
       const points = road.line.map(projectedBase);
       drawRoadSurface(points, road.classification);
       drawRoadLabel(road, points);
-    });
-    if(!showStreetMap) navigationData.edges.forEach((edge) => {
-      const points = geometry.edgePolyline(edge, nodeById).map(projectedBase);
-      if (edge.kind === 'covered-connector') {
-        drawLine(points, '#ece4fa', 8);
-        drawLine(points, '#8a68c7', 3, true);
-      } else {
-        drawLine(points, '#b9cbc5', 9);
-        drawLine(points, '#fbfdfb', 5);
-        drawLine(points, '#7fa399', 1.3, true);
-      }
     });
     const route = routeToTarget();
     const routeOptions = routeOptionsToTarget();
@@ -429,11 +418,28 @@
     renderRouteOptions(routeOptionsToTarget(), route?.id);
     routeSteps.replaceChildren();
     if (route && target) {
-      route.nodes.slice(1).forEach((nodeId) => {
-        const item = document.createElement('li');
-        item.textContent = nodeId === target.nodeId ? `到达：${target.name}` : `经由：${nodeById[nodeId].name}`;
+      const points=geometry.routePolyline(route,navigationData.edges,nodeById);
+      let lastHeading=null, distance=0, heading=0;
+      const directions=['北','东北','东','东南','南','西南','西','西北'];
+      function addLeg(){
+        if(distance<1)return;
+        const item=document.createElement('li');
+        item.textContent='沿步道向'+directions[(Math.round(heading/45)+8)%8]+'约 '+Math.round(distance)+' 米';
         routeSteps.append(item);
-      });
+      }
+      for(let i=1;i<points.length;i++){
+        const north=(points[i][0]-points[i-1][0])*111320;
+        const east=(points[i][1]-points[i-1][1])*102830;
+        const angle=Math.atan2(east,north)*180/Math.PI;
+        if(lastHeading===null || (distance>=5 && Math.abs((angle-heading+540)%360-180)>40)){
+          addLeg();heading=angle;distance=0;
+        }
+        distance+=Math.hypot(north,east);lastHeading=angle;
+      }
+      addLeg();
+      const end=document.createElement('li');
+      end.textContent='到达'+target.name+'附近。请按现场标识确认入口。';
+      routeSteps.append(end);
     }
     renderFacilities(target);
     updateInspector();
@@ -608,6 +614,7 @@
     }
     if (window.CanghaiMapHooks?.onBuildingSelected) {
       window.CanghaiMapHooks.onBuildingSelected(buildingId, state.mapMode);
+      document.querySelector('#building-action-name').textContent=buildingPlace.name;
       return;
     }
     if (!buildingPlace) return;
@@ -790,7 +797,7 @@
   // Accept a place code from the handheld. Never assume a physical starting point.
   const catKey=new URLSearchParams(location.search).get('cat');
   const catNames=["东北门", "桑田广场", "秋瑟", "冬筑", "致信楼", "致工楼", "春笛", "夏筝", "沧海餐厅", "致腾楼", "致原楼", "致艺楼", "致理楼 L3", "致真楼", "致理楼 L2", "致理楼 L1", "演播厅", "致理楼 L4", "致知楼"];
-  const catIds={4:'zhixin',6:'spring-dorm',11:'design-west',12:'zhili-l3',13:'zhizhen',14:'zhili-l2',15:'zhili-l1'};
+  const catIds={"0": "northeast-gate", "1": "sangtian", "2": "autumn-dorm", "3": "winter-dorm", "4": "zhixin", "5": "civil-engineering", "6": "spring-dorm", "7": "summer-dorm", "8": "canghai-canteen", "9": "computer-software", "10": "physics-optics", "11": "design-west", "12": "zhili-l3", "13": "zhizhen", "14": "zhili-l2", "15": "zhili-l1", "17": "engineering-l4", "18": "advanced-institute"};
   let handoff=null;
   if(catKey!==null && /^([0-9]|1[0-8])$/.test(catKey)){
     const name=catNames[+catKey===16?14:+catKey];
