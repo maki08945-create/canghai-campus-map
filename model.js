@@ -29,6 +29,17 @@
     const parts = [...data.buildings, ...components.map(part => ({
       ...data.buildings.find(building=>building.id===part.parent), ...part, id:part.parent
     }))];
+    // Reuse the handheld external stair flight beside the raised studio deck.
+    const stairTop=[22.53216539903402, 113.93545338111994], stairFoot=[22.532332980472987, 113.93571855966081];
+    for(let step=0;step<16;step++){
+      const t=step/16, next=(step+1)/16, halfWidth=.000016;
+      const at=v=>[stairFoot[0]+(stairTop[0]-stairFoot[0])*v,stairFoot[1]+(stairTop[1]-stairFoot[1])*v];
+      const a=at(t),b=at(next);
+      parts.push({...data.buildings.find(b=>b.id==='zhili-l3'),component:'stair',baseHeight:0,
+        topHeight:(step+1)*3.6/16,
+        footprint:[[a[0]-halfWidth,a[1]+halfWidth],[a[0]+halfWidth,a[1]-halfWidth],
+          [b[0]+halfWidth,b[1]-halfWidth],[b[0]-halfWidth,b[1]+halfWidth]]});
+    }
     const buildings = parts.map((building, index) => {
       const heightMeters = building.topHeight ?? building.heightUnits * FLOOR_HEIGHT_METERS;
       const raised = ['design-west','design-east','zhili-l3'].includes(building.id);
@@ -98,8 +109,8 @@
     const sine = Math.sin(angle);
     return {
       x: point.x,
-      y: point.y * cosine - point.z * sine,
-      z: point.y * sine + point.z * cosine,
+      y: point.y * cosine + point.z * sine,
+      z: -point.y * sine + point.z * cosine,
     };
   }
 
@@ -137,7 +148,9 @@
     return { x: transformed.x, screenY: transformed.y, depth: transformed.z };
   }
 
+  let cachedView;
   function createProjection(model, camera, viewport) {
+    if(cachedView && cachedView.model===model && cachedView.camera===camera && cachedView.width===viewport.width && cachedView.height===viewport.height)return cachedView.project;
     const scale = Math.min(
       viewport.width / (model.sceneDiameterMeters * 1.2),
       viewport.height / (model.sceneDiameterMeters * 0.92 + model.maxHeightMeters),
@@ -153,7 +166,7 @@
     const maxScreenY = Math.max(...framingPoints.map((point) => point.screenY));
     const centerX = viewport.width / 2 - ((minX + maxX) / 2) * scale + (camera.panX || 0);
     const centerY = viewport.height / 2 + ((minScreenY + maxScreenY) / 2) * scale + (camera.panY || 0);
-    return (point) => {
+    const project = (point) => {
       const transformed = rotatePoint(point, camera, model.sceneOrigin);
       return {
         x: centerX + transformed.x * scale,
@@ -161,6 +174,8 @@
         depth: transformed.depth,
       };
     };
+    cachedView={model,camera,width:viewport.width,height:viewport.height,project};
+    return project;
   }
 
   function projectGeoPoint(model, camera, viewport, geoPoint, z = 0) {
@@ -185,6 +200,12 @@
     model.buildings.forEach((building) => {
       building.walls.forEach((wall, wallIndex) => {
         const points = wall.map(project);
+        const winding=building.base.reduce((sum,p,i)=>{
+          const q=building.base[(i+1)%building.base.length];return sum+p.x*q.y-q.x*p.y;
+        },0);
+        const cross=(points[1].x-points[0].x)*(points[3].y-points[0].y)
+          -(points[1].y-points[0].y)*(points[3].x-points[0].x);
+        if(cross*winding>=0)return;
         faces.push({
           buildingId: building.id,
           building,
